@@ -1,12 +1,22 @@
 """Security hardening tests for SkillAdapter confinement and ReDoS fixes."""
 from __future__ import annotations
 
+import importlib.util
 import pathlib
 import sys
 import time
 
-from harnessbench.adapters.sbd.grader import DURATION_RE
 from harnessbench.adapters.skill import SkillAdapter
+
+
+def _load_sbd_duration_re():
+    """Load sbd/grader.py directly so tests work without optional sql_benchmarks installed."""
+    grader_path = pathlib.Path(__file__).resolve().parents[1] / "adapters" / "sbd" / "grader.py"
+    spec = importlib.util.spec_from_file_location("sbd_grader_standalone", grader_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.DURATION_RE
 
 
 class _DummyInner:
@@ -75,8 +85,9 @@ def test_skill_adapter_run_command_does_not_invoke_shell(tmp_path: pathlib.Path,
 
 
 def test_sbd_grader_duration_regex_is_linear_time() -> None:
+    duration_re = _load_sbd_duration_re()
     adversarial = "123" + (" " * 50_000) + "!"
     t0 = time.perf_counter()
-    assert DURATION_RE.search(adversarial) is None
+    assert duration_re.search(adversarial) is None
     elapsed = time.perf_counter() - t0
     assert elapsed < 0.25, f"DURATION_RE took {elapsed:.3f}s on 50k spaces (ReDoS regression)"
