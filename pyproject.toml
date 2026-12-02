@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest"]
 mcp = ["mcp>=1.0.0"]
+bauplan = ["bauplan"]
 
 [project.scripts]
 harnessbench = "harnessbench.cli:main"
