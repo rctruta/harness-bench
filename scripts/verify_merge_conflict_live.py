@@ -22,19 +22,25 @@ SRC_B = f"{USER}.{SUF}-b"
 TARGET = f"{USER}.{SUF}-target"
 TABLE = "mc_probe"
 
-def pipeline(limit):
+def pipeline(limit: int):
     """Same table name, different content -> genuine conflicting keys."""
+    limit_val = int(limit)
     return {
         "bauplan_project.yml": f"project:\n  id: '{__import__('uuid').uuid4()}'\n  name: {SUF}\n",
-        "models.py": (
-            "import bauplan\n\n"
-            "@bauplan.model(materialization_strategy='REPLACE')\n"
-            "@bauplan.python('3.11', pip={'duckdb': '1.0.0'})\n"
-            f"def {TABLE}(data=bauplan.Model('tpch_1.orders', columns=['o_orderkey'])):\n"
-            "    import duckdb\n"
-            "    con = duckdb.connect()\n"
-            "    con.register('data', data)\n"
-            f"    return con.execute('SELECT o_orderkey FROM data LIMIT {limit}').fetch_arrow_table()\n"
+        "models.py": "\n".join(
+            [
+                "import bauplan",
+                "",
+                "@bauplan.model(materialization_strategy='REPLACE')",
+                "@bauplan.python('3.11', pip={'duckdb': '1.0.0'})",
+                f"def {TABLE}(data=bauplan.Model('tpch_1.orders', columns=['o_orderkey'])):",
+                "    import duckdb",
+                "    con = duckdb.connect()",
+                "    con.register('data', data)",
+                "    limit_n = " + str(limit_val),
+                "    return con.execute('SELECT o_orderkey FROM data LIMIT ?', [limit_n]).fetch_arrow_table()",
+                "",
+            ]
         ),
     }
 

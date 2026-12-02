@@ -17,21 +17,20 @@ from harnessbench.trace_utils import slugify
 
 def _check_ollama_model(model_name: str) -> tuple[bool, str]:
     """Check if an ollama model is actually pulled locally."""
-    import urllib.request
-    import json
+    import httpx
 
     base_model = model_name.replace("ollama/", "")
 
     try:
-        req = urllib.request.Request("http://localhost:11434/api/tags")
-        with urllib.request.urlopen(req, timeout=3) as response:
-            data = json.loads(response.read().decode('utf-8'))
-            models = [m["name"] for m in data.get("models", [])]
+        response = httpx.get("http://localhost:11434/api/tags", timeout=3.0)
+        response.raise_for_status()
+        data = response.json()
+        models = [m["name"] for m in data.get("models", [])]
 
-            # Ollama lists models with their tags (e.g., 'phi3:latest')
-            if base_model not in models and f"{base_model}:latest" not in models:
-                return False, f"Model '{base_model}' is not pulled in local Ollama. Run `ollama pull {base_model}`"
-            return True, ""
+        # Ollama lists models with their tags (e.g., 'phi3:latest')
+        if base_model not in models and f"{base_model}:latest" not in models:
+            return False, f"Model '{base_model}' is not pulled in local Ollama. Run `ollama pull {base_model}`"
+        return True, ""
     except Exception as e:
         return False, f"Failed to connect to local Ollama on port 11434: {e}"
 

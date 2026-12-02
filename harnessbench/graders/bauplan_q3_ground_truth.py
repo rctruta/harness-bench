@@ -28,6 +28,7 @@ by revenue, BUILDING segment, orders before 1995-03-15, ships after.
 """
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
@@ -216,8 +217,11 @@ def grade_bauplan_q3(trace_path: str) -> dict:
     rows = None
     structural_failures = []
     for candidate in candidates:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", candidate):
+            structural_failures.append(f"{candidate}: unsafe table identifier")
+            continue
         try:
-            t = client.query(f"SELECT * FROM {candidate}", ref=pinned_ref)
+            t = client.query(f"SELECT * FROM {candidate}", ref=pinned_ref)  # noqa: S608
         except Exception as e:
             structural_failures.append(f"{candidate}: query failed ({e})")
             continue

@@ -10,34 +10,72 @@ on:
   # protection requires it. Requiring a context that has never run is how a
   # protection rule blocks every merge on day one.
   workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"  # Weekly Monday 07:00 UTC CVE & posture refresh
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"     # pyproject requires >=3.11, <3.14
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: SAST Security Lint (Ruff)
+        run: uvx ruff check .
+
+      - name: Dependency Vulnerability Audit
+        run: uvx pip-audit -r requirements.txt
+
+      - name: Security Gate (ai-sec-gate L4)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.hooksPath .githooks
+          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
+          uvx ai-sec-gate check . --prove --min-level 4 --badge /tmp/sec-posture.json
+
+      - name: Publish live security posture badge to badges branch
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          [ -f /tmp/sec-posture.json ] || exit 0
+          REMOTE_URL="$(git config --get remote.origin.url)"
+          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
+          BADGE_TMP="$(mktemp -d)"
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
+          git -C "$BADGE_TMP" init -q -b badges
+          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
+          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          git -C "$BADGE_TMP" add sec-posture.json
+          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          rm -rf "$BADGE_TMP"
+
       - name: Run the test suite
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          # Collected from the repository root, matching .githooks/pre-push.
-          # Running one directory here would reintroduce the gap that fix
-          # closed: 51 of 52 tests, green, with the 52nd never run.
-          #
+          # Collected via pyproject.toml testpaths, matching .githooks/pre-push.
           # --run-paid is deliberately absent. Tests marked `paid` make real
           # billable model calls against three providers; CI must never
           # spend money, and the default skips them.

@@ -5,6 +5,8 @@ local `run_command` and `read_file` tools, forcing the agent to rely on
 prose skills and executable scripts instead of JSON-RPC schemas.
 """
 import os
+import pathlib
+import shlex
 import subprocess
 from typing import Dict, List, Optional, Callable
 
@@ -70,22 +72,29 @@ class SkillAdapter(TargetAdapter):
         ]
 
     def execute_tool(self, name: str, args: dict) -> str:
-        """Execute the bash or read_file tools."""
+        """Execute the command or read_file tools confined to TARGET_SKILL_DIR."""
         cwd = os.getenv("TARGET_SKILL_DIR")
 
         if name == "run_command":
             cmd = args.get("command")
-            if not cmd:
+            if not cmd or not isinstance(cmd, str):
                 return "Error: missing 'command' argument."
+            if not cwd or not os.path.isdir(cwd):
+                return "Error: TARGET_SKILL_DIR is not set or does not exist."
             try:
-                # Run the command securely in the skill directory
+                argv = shlex.split(cmd)
+            except ValueError as e:
+                return f"Error parsing command: {e}"
+            if not argv:
+                return "Error: empty 'command' argument."
+            try:
                 result = subprocess.run(
-                    cmd,
-                    shell=True,
+                    argv,
+                    shell=False,
                     cwd=cwd,
                     capture_output=True,
                     text=True,
-                    timeout=300
+                    timeout=300,
                 )
                 output = result.stdout
                 if result.stderr:
@@ -95,21 +104,22 @@ class SkillAdapter(TargetAdapter):
                 return f"Error executing command: {str(e)}"
 
         elif name == "read_file":
-            path = args.get("path")
-            if not path:
+            rel_or_abs = args.get("path")
+            if not rel_or_abs or not isinstance(rel_or_abs, str):
                 return "Error: missing 'path' argument."
+            if not cwd or not os.path.isdir(cwd):
+                return "Error: TARGET_SKILL_DIR is not set or does not exist."
 
-            # Sanitize path to be relative to cwd if not absolute
-            if os.path.isabs(path):
-                full_path = path
-            else:
-                full_path = os.path.join(cwd, path)
+            skill_root = pathlib.Path(cwd).resolve()
+            candidate = pathlib.Path(rel_or_abs)
+            full_path = (candidate if candidate.is_absolute() else (skill_root / candidate)).resolve()
+            if not full_path.is_relative_to(skill_root):
+                return f"Error: access denied — '{rel_or_abs}' resolves outside TARGET_SKILL_DIR."
 
             try:
-                with open(full_path, "r", encoding="utf-8") as f:
-                    return f.read()
+                return full_path.read_text(encoding="utf-8")
             except Exception as e:
-                return f"Error reading file {path} (resolved to {full_path}): {str(e)}"
+                return f"Error reading file {rel_or_abs} (resolved to {full_path}): {str(e)}"
 
         # If somehow an unexpected tool gets through, delegate to inner
         return self.inner.execute_tool(name, args)

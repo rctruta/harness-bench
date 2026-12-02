@@ -555,7 +555,9 @@ class BauplanAdapter(TargetAdapter):
             removed = sorted(target_tables - branch_tables)
             row_counts_added = {}
             for fqn in added:
-                t = client.query(f"SELECT COUNT(*) as n FROM {fqn}", ref=ref)
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", fqn):
+                    continue
+                t = client.query(f"SELECT COUNT(*) as n FROM {fqn}", ref=ref)  # noqa: S608
                 row_counts_added[fqn] = t.to_pylist()[0]["n"]
             status = "clean" if added and not removed else ("no_change" if not added and not removed else "changed")
             return json.dumps({

@@ -132,8 +132,9 @@ def _response_metadata(response) -> Dict:
             cost = litellm.completion_cost(completion_response=response)
             if cost is not None:
                 meta["response_cost"] = cost
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("litellm.completion_cost unavailable: %s", exc)
 
     return meta
 

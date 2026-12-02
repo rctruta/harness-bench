@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "harnessbench"
 version = "0.0.1"
@@ -18,9 +22,17 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+mcp = ["mcp>=1.0.0"]
 
 [project.scripts]
 harnessbench = "harnessbench.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["harnessbench"]
+
+[tool.pytest.ini_options]
+testpaths = ["harnessbench/tests", "scripts"]
+norecursedirs = ["scratch", ".gates", "dist", "build", ".venv", "runs"]
 
 [tool.gates.no_hardcoding]
 min_length = 25
