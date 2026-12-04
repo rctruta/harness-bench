@@ -22,7 +22,7 @@ print()
 def num_in(text):
     """All numbers in the final answer, normalised (commas/$ stripped)."""
     t = (text or "").replace(",", "").replace("$", "")
-    return [float(x) for x in re.findall(r"\d+\.?\d*", t)]
+    return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", t)]
 
 def correct(task, final):
     if final is None: return False

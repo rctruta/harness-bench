@@ -84,7 +84,7 @@ def build_reference_query(models_py: str = PIPELINE_MODELS_PY) -> str:
     for alias, spec in ref["inputs"].items():
         cols = ", ".join(spec["columns"]) if spec["columns"] else "*"
         where = f" WHERE {spec['filter']}" if spec["filter"] else ""
-        ctes.append(f"{alias} AS (SELECT {cols} FROM {spec['table']}{where})")
+        ctes.append(f"{alias} AS (SELECT {cols} FROM {spec['table']}{where})")  # noqa: S608
     return "WITH " + ",\n     ".join(ctes) + "\n" + ref["sql"]
 
 

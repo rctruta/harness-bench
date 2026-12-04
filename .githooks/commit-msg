@@ -21,7 +21,10 @@ if [ -z "$PY" ]; then
   exit 3
 fi
 
-"$PY" "$ROOT/.gates/check_outbound.py" --check "$1" || {
+EXTRA_ARGS=""
+[ -f "$ROOT/.gates/outbound_private.txt" ] || EXTRA_ARGS="--no-private"
+
+"$PY" "$ROOT/.gates/check_outbound.py" --check $EXTRA_ARGS "$1" || {
   echo "  -> The commit message is not fit to publish. It is in" >&2
   echo "     .git/COMMIT_EDITMSG; edit it and commit again." >&2
   exit 1

@@ -1,6 +1,7 @@
 # harness-bench — the work before the work, generalized
 
 [![CI](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml/badge.svg)](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml)
+[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/harness-bench/badges/sec-posture.json)](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
 

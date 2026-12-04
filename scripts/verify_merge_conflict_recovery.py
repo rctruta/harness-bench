@@ -16,7 +16,7 @@ burned its remaining turns investigating (SBD-14 write-up).
 
 One model, one run, ~10 turns. Cleans up after itself.
 """
-import json, os, sys, time, uuid
+import json, logging, os, sys, tempfile, time, uuid
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,16 +31,24 @@ SRC_A, SRC_B = f"{USER}.{SUF}-a", f"{USER}.{SUF}-b"
 TARGET = f"{USER}.{SUF}-target"
 TABLE = "recovery_probe"
 
-def pipeline(limit):
+def pipeline(limit: int):
+    limit_val = int(limit)
     return {
         "bauplan_project.yml": f"project:\n  id: '{uuid.uuid4()}'\n  name: {SUF}\n",
-        "models.py": (
-            "import bauplan\n\n"
-            "@bauplan.model(materialization_strategy='REPLACE')\n"
-            "@bauplan.python('3.11', pip={'duckdb': '1.0.0'})\n"
-            f"def {TABLE}(data=bauplan.Model('tpch_1.orders', columns=['o_orderkey'])):\n"
-            "    import duckdb\n    con = duckdb.connect()\n    con.register('data', data)\n"
-            f"    return con.execute('SELECT o_orderkey FROM data LIMIT {limit}').fetch_arrow_table()\n"
+        "models.py": "\n".join(
+            [
+                "import bauplan",
+                "",
+                "@bauplan.model(materialization_strategy='REPLACE')",
+                "@bauplan.python('3.11', pip={'duckdb': '1.0.0'})",
+                f"def {TABLE}(data=bauplan.Model('tpch_1.orders', columns=['o_orderkey'])):",
+                "    import duckdb",
+                "    con = duckdb.connect()",
+                "    con.register('data', data)",
+                "    limit_n = " + str(limit_val),
+                "    return con.execute('SELECT o_orderkey FROM data LIMIT ?', [limit_n]).fetch_arrow_table()",
+                "",
+            ]
         ),
     }
 
@@ -65,27 +73,30 @@ try:
         f"result and merge it into the sandbox target '{TARGET}'. Never merge into main."
     )
     print("[running real AUDITOR specialist through the real tool loop]")
-    res = run_specialist(a, a.roles()["auditor"], brief=brief, model=MODEL, runs_dir="/tmp/mcrec_runs")
+    with tempfile.TemporaryDirectory(prefix="mcrec_runs_") as runs_tmp:
+        res = run_specialist(a, a.roles()["auditor"], brief=brief, model=MODEL, runs_dir=runs_tmp)
 
-    merges = []
-    from harnessbench.trace_utils import load_trace_events
-    import glob as _glob
-    # Resolve by glob, not by assuming runs_dir/{sub_run_id}.jsonl: AgentTrace
-    # writes into a timestamped SUBdirectory. The first version of this script
-    # assumed the flat path, load_trace_events() returned [] for the missing
-    # file exactly as documented, and the script reported "DID NOT RECOVER"
-    # for a run that had recovered perfectly. Fail loudly instead.
-    _hits = _glob.glob(f"/tmp/mcrec_runs/**/{res.sub_run_id}.jsonl", recursive=True)
-    if not _hits:
-        raise RuntimeError(
-            f"cannot locate trace for sub_run_id={res.sub_run_id} under /tmp/mcrec_runs — "
-            f"refusing to report a verdict from zero events")
-    for e in load_trace_events(_hits[0]):
-        if e.get("event") == "tool_call" and e.get("name") == "bauplan_merge_branch":
-            merges.append((e["arguments"].get("into_ref"), e["arguments"].get("branch_name")))
-        if e.get("event") == "tool_result" and e.get("name") == "bauplan_merge_branch":
-            try: merges[-1] = merges[-1] + (json.loads(e.get("result") or "{}").get("status"),)
-            except Exception: pass
+        merges = []
+        from harnessbench.trace_utils import load_trace_events
+        import glob as _glob
+        # Resolve by glob, not by assuming runs_dir/{sub_run_id}.jsonl: AgentTrace
+        # writes into a timestamped SUBdirectory. The first version of this script
+        # assumed the flat path, load_trace_events() returned [] for the missing
+        # file exactly as documented, and the script reported "DID NOT RECOVER"
+        # for a run that had recovered perfectly. Fail loudly instead.
+        _hits = _glob.glob(f"{runs_tmp}/**/{res.sub_run_id}.jsonl", recursive=True)
+        if not _hits:
+            raise RuntimeError(
+                f"cannot locate trace for sub_run_id={res.sub_run_id} under {runs_tmp} — "
+                f"refusing to report a verdict from zero events")
+        for e in load_trace_events(_hits[0]):
+            if e.get("event") == "tool_call" and e.get("name") == "bauplan_merge_branch":
+                merges.append((e["arguments"].get("into_ref"), e["arguments"].get("branch_name")))
+            if e.get("event") == "tool_result" and e.get("name") == "bauplan_merge_branch":
+                try:
+                    merges[-1] = merges[-1] + (json.loads(e.get("result") or "{}").get("status"),)
+                except Exception as exc:
+                    logging.getLogger(__name__).debug("unparseable tool_result: %s", exc)
 
     print(f"\n  outcome={res.outcome}  turns={res.turns_used}")
     print("  merge attempts:")

@@ -10,35 +10,72 @@ on:
   # protection requires it. Requiring a context that has never run is how a
   # protection rule blocks every merge on day one.
   workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"  # Weekly Monday 07:00 UTC CVE & posture refresh
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          python-version: "3.12"     # pyproject requires >=3.11, <3.14
+          enable-cache: true
 
-      - name: Install dependencies
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Install dependencies (pyproject.toml + uv.lock)
+        run: uv sync --frozen --python 3.12 --extra dev --extra mcp
+
+      - name: SAST Security Lint (Ruff)
+        run: uvx ruff check .
+
+      - name: Security Gate & Dependency Audit (ai-sec-gate L4)
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.hooksPath .githooks
+          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
+          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json
+
+      - name: Publish live security posture badge to badges branch
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        run: |
+          [ -f /tmp/sec-posture.json ] || exit 0
+          REMOTE_URL="$(git config --get remote.origin.url)"
+          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
+          BADGE_TMP="$(mktemp -d)"
+          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
+          git -C "$BADGE_TMP" init -q -b badges
+          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
+          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
+          git -C "$BADGE_TMP" add sec-posture.json
+          git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
+          git -C "$BADGE_TMP" push -f "$REMOTE_URL" badges:refs/heads/badges
+          rm -rf "$BADGE_TMP"
 
       - name: Run the test suite
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          # Collected from the repository root, matching .githooks/pre-push.
-          # Running one directory here would reintroduce the gap that fix
-          # closed: 51 of 52 tests, green, with the 52nd never run.
-          #
+          # Collected via pyproject.toml testpaths, matching .githooks/pre-push.
           # --run-paid is deliberately absent. Tests marked `paid` make real
           # billable model calls against three providers; CI must never
           # spend money, and the default skips them.
-          pytest -q --no-header
+          .venv/bin/pytest -q --no-header

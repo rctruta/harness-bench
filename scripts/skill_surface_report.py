@@ -22,7 +22,7 @@ def parse_skill(path):
     m = re.search(r"^---\n(.*?)\n---", txt, re.S)
     desc = name = ""
     if m:
-        dm = re.search(r"description:\s*(.+?)(?:\n\w|\n---|\Z)", m.group(1), re.S)
+        dm = re.search(r"description:[ \t]*+(.+?)(?:\n\w|\n---|\Z)", m.group(1), re.S)
         nm = re.search(r"name:\s*(\S+)", m.group(1))
         desc = " ".join(dm.group(1).split()) if dm else ""
         name = nm.group(1) if nm else ""

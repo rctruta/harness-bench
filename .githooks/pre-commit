@@ -3,8 +3,9 @@
 # --- committer identity gate -------------------------------------------
 # Commits must use the masked GitHub address, never a real one.
 MASKED="17259677+rctruta@users.noreply.github.com"
+BOT_MASKED="41898282+github-actions[bot]@users.noreply.github.com"
 actual=$(git config user.email)
-if [ "$actual" != "$MASKED" ]; then
+if [ "$actual" != "$MASKED" ] && ! { [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$actual" = "$BOT_MASKED" ]; }; then
   echo "BLOCKED: commit email is '$actual', expected '$MASKED'" >&2
   echo "  fix: git config user.email \"$MASKED\"" >&2
   exit 1

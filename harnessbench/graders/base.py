@@ -58,7 +58,7 @@ from harnessbench.trace_utils import load_trace_events
 
 
 class Verdict(str, Enum):
-    PASS = "PASS"
+    PASS = "PASS"  # noqa: S105
     FAIL = "FAIL"
     # RULE 2. Not a synonym for FAIL. FAIL asserts the agent did not achieve
     # the goal; UNGRADEABLE asserts the INSTRUMENT could not determine it.

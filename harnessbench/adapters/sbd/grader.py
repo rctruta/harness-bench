@@ -14,7 +14,7 @@ from harnessbench.trace_utils import load_trace_events
 SBD_RESULTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../../sql-benchmarks-dagster/sql_benchmarks/experiments/results"))
 
 DURATION_RE = re.compile(
-    r"(\d+(?:\.\d+)?)\s*(?:\\text\{)?\s*(ms|milliseconds|sec(?:onds)?|s\b)", re.IGNORECASE)
+    r"\b(\d++(?:\.\d++)?)\s*+(?:\\text\{\s*+)?(ms|milliseconds|sec(?:onds)?|s\b)", re.IGNORECASE)
 RATIO_RE = re.compile(r"[~≈]?(\d+(?:\.\d+)?)\s*(?:x\b|×|\\times)")
 EXP_ID_RE = re.compile(r"^[0-9a-f]{8}$")
 

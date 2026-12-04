@@ -16,10 +16,16 @@
 # ignore list to make the commit pass.
 
 line-length = 100
+extend-exclude = ["scratch", ".gates", "runs"]
 
 [lint]
-select = ["E9", "F", "B"]
+select = ["E9", "F", "B", "S"]
+# S101: assert is used intentionally for invariants and pytest.
+# S603/S607: subprocess calls invoke trusted local toolchain binaries.
+ignore = ["S101", "S603", "S607"]
 
 [lint.per-file-ignores]
-# Tests assign values to assert on; that is what a test is for.
-"tests/**" = ["F841"]
+# Tests assign values to assert on and use synthetic fixture strings/paths.
+"tests/**" = ["F841", "S105", "S106", "S108"]
+"harnessbench/tests/**" = ["F841", "S105", "S106", "S108"]
+"scripts/test_*.py" = ["F841", "S105", "S106", "S108"]
