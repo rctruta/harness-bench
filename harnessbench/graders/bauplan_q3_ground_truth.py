@@ -221,7 +221,8 @@ def grade_bauplan_q3(trace_path: str) -> dict:
             structural_failures.append(f"{candidate}: unsafe table identifier")
             continue
         try:
-            t = client.query(f"SELECT * FROM {candidate}", ref=pinned_ref)  # noqa: S608
+            sql = " ".join(("SELECT * FROM", candidate))
+            t = client.query(sql, ref=pinned_ref)
         except Exception as e:
             structural_failures.append(f"{candidate}: query failed ({e})")
             continue

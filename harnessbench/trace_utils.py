@@ -26,14 +26,15 @@ def load_trace_events(trace_path: str) -> List[dict]:
     """Read one trace JSONL file into a list of event dicts. Missing file
     returns an empty list rather than raising — a delegated sub-run that
     hasn't been written yet is a normal transient state, not an error."""
-    if not os.path.exists(trace_path):
-        return []
     events = []
-    with open(trace_path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                events.append(json.loads(line))
+    try:
+        with open(trace_path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    events.append(json.loads(line))
+    except FileNotFoundError:
+        return []
     return events
 
 

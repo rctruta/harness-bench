@@ -56,7 +56,7 @@ def load_ground_truth(exp_id: str):
 
     cfg = os.path.join(SBD_RESULTS_DIR, exp_id, "experiment_config.yaml")
     row_counts = []
-    if os.path.exists(cfg):
+    try:
         with open(cfg) as f:
             for line in f:
                 mrow = re.match(r"\s+\w+:\s*([\d_]+)\s*$", line)
@@ -65,6 +65,8 @@ def load_ground_truth(exp_id: str):
                         row_counts.append(int(mrow.group(1).replace("_", "")))
                     except ValueError:
                         pass
+    except FileNotFoundError:
+        pass
     for a in row_counts:
         for b in row_counts:
             if a and b and a != b:

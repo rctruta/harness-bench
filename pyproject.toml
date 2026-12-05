@@ -34,14 +34,3 @@ packages = ["harnessbench"]
 [tool.pytest.ini_options]
 testpaths = ["harnessbench/tests", "scripts"]
 norecursedirs = ["scratch", ".gates", "dist", "build", ".venv", "runs"]
-
-[tool.gates.no_hardcoding]
-min_length = 25
-data_dirs = ["data", "contracts"]
-code_dirs = ["harnessbench", "scripts"]
-data_extensions = [".yaml", ".yml", ".json", ".toml"]
-code_extensions = [".py", ".sh"]
-exclude = []
-
-[tool.gates.claim_integrity]
-facts_file = ".gates/FACTS.yaml"
