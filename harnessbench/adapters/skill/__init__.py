@@ -134,21 +134,23 @@ class SkillAdapter(TargetAdapter):
             for d in sorted(os.listdir(skill_dir)):
                 full_d = os.path.join(skill_dir, d)
                 skill_file = os.path.join(full_d, "SKILL.md")
-                if os.path.isdir(full_d) and os.path.isfile(skill_file):
-                    name = d
-                    description = ""
+                try:
                     with open(skill_file, "r") as f:
                         lines = f.readlines()
-                        if lines and lines[0].strip() == "---":
-                            for line in lines[1:]:
-                                if line.strip() == "---":
-                                    break
-                                if line.startswith("name:"):
-                                    name = line.split(":", 1)[1].strip()
-                                elif line.startswith("description:"):
-                                    description = line.split(":", 1)[1].strip()
+                except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+                    continue
+                name = d
+                description = ""
+                if lines and lines[0].strip() == "---":
+                    for line in lines[1:]:
+                        if line.strip() == "---":
+                            break
+                        if line.startswith("name:"):
+                            name = line.split(":", 1)[1].strip()
+                        elif line.startswith("description:"):
+                            description = line.split(":", 1)[1].strip()
 
-                    skill_metadata.append(f"- **{name}**: {description}\n  Path: `{skill_file}`")
+                skill_metadata.append(f"- **{name}**: {description}\n  Path: `{skill_file}`")
 
         skills_intro = (
             "ENVIRONMENT NOTE: You are running in a 'Skills-with-Scripts' architecture.\n"

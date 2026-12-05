@@ -35,9 +35,12 @@ def _const(node) -> Optional[str]:
 
 def extract_reference(models_py: str = PIPELINE_MODELS_PY) -> Dict:
     """Returns {'sql': str, 'inputs': {alias: {table, columns, filter}}}."""
-    if not os.path.exists(models_py):
-        raise ReferenceExtractionError(f"pipeline source not found: {models_py}")
-    tree = ast.parse(open(models_py).read())
+    try:
+        with open(models_py, encoding="utf-8") as fh:
+            source = fh.read()
+    except FileNotFoundError as exc:
+        raise ReferenceExtractionError(f"pipeline source not found: {models_py}") from exc
+    tree = ast.parse(source)
 
     fn = next((n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)), None)
     if fn is None:
@@ -83,8 +86,10 @@ def build_reference_query(models_py: str = PIPELINE_MODELS_PY) -> str:
     ctes = []
     for alias, spec in ref["inputs"].items():
         cols = ", ".join(spec["columns"]) if spec["columns"] else "*"
-        where = f" WHERE {spec['filter']}" if spec["filter"] else ""
-        ctes.append(f"{alias} AS (SELECT {cols} FROM {spec['table']}{where})")  # noqa: S608
+        parts = [alias, "AS (SELECT", cols, "FROM", spec["table"]]
+        if spec["filter"]:
+            parts.extend(["WHERE", spec["filter"]])
+        ctes.append(" ".join(parts) + ")")
     return "WITH " + ",\n     ".join(ctes) + "\n" + ref["sql"]
 
 

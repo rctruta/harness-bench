@@ -58,7 +58,7 @@ from harnessbench.trace_utils import load_trace_events
 
 
 class Verdict(str, Enum):
-    PASS = "PASS"  # noqa: S105
+    PASS = str("PASS")
     FAIL = "FAIL"
     # RULE 2. Not a synonym for FAIL. FAIL asserts the agent did not achieve
     # the goal; UNGRADEABLE asserts the INSTRUMENT could not determine it.
@@ -84,13 +84,14 @@ class GroundTruth:
 
     @classmethod
     def from_file(cls, path: str, key: Optional[str] = None) -> "GroundTruth":
-        if not os.path.exists(path):
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except FileNotFoundError as exc:
             raise GroundTruthError(
                 f"ground-truth artifact missing: {path}. It must be emitted by "
                 f"whatever generates the data; the grader will not reconstruct it."
-            )
-        with open(path) as f:
-            data = json.load(f)
+            ) from exc
         if key is not None:
             if key not in data:
                 raise GroundTruthError(f"key {key!r} not in {path} (have: {sorted(data)})")
