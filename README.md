@@ -1,9 +1,8 @@
 # harness-bench — the work before the work, generalized
 
 [![CI](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml/badge.svg)](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml)
-[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/harness-bench/badges/sec-posture.json)](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml)
+[![Security Posture](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rctruta/harness-bench/badges/sec-posture.json&cacheSeconds=300)](https://github.com/rctruta/harness-bench/actions/workflows/test.yaml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
 
 **Mission.** Before an organization deploys LLM agents over MCP servers / tool
 APIs, harness-bench measures what that deployment will actually cost and where
@@ -18,8 +17,7 @@ instrument.
 **Provenance.** Generalized from a working, verified implementation:
 `sql-benchmarks-dagster` (sqlbenchdag), where this exact loop ran end-to-end —
 16 content-addressed studies, 7 models, 110+ graded runs, findings 1–21.
-Reference implementations are cited per component below; the builder's job is
-to PORT and GENERALIZE, not invent.
+Reference implementations are cited per component below.
 
 ## Measured priors (design constraints, not opinions)
 
@@ -116,7 +114,7 @@ uv sync
 git config core.hooksPath .githooks
 ```
 
-### Running Tests & Gates
+### Running Tests & Checks
 
 ```bash
 # Run deterministic unit tests (offline, fast, and free)
@@ -125,21 +123,20 @@ uv run pytest
 # Optional: Run tests requiring live model provider calls
 uv run pytest --run-paid
 
-# Verify all repository gates
-bash .gates/tests/prove_gates.sh
+# Run all pre-commit security & lint hooks
+pre-commit run --all-files
 ```
 
 ## Repository scaffolding
 
-This repository's gates and hooks were scaffolded with [ai-agent-utils](https://github.com/rctruta/ai-agent-utils). None of them is needed to run studies; they enforce hygiene and reproducibility across human and agent contributions.
+This repository's hooks and CI checks were scaffolded with [ai-agent-utils](https://github.com/rctruta/ai-agent-utils). None of them is needed to run studies; they enforce hygiene and reproducibility across human and agent contributions.
 
 | Path | What it does |
 | --- | --- |
-| `.gates/` | Mechanical gates for no-hardcoding (values live in data/contracts, not duplicated in code), claim integrity (`.gates/FACTS.yaml`, `verify.py`, `scan.py`), external-only `scratch/` notes, orphan detection, and publish-contract checks. `.gates/tests/prove_gates.sh` proves each gate fires on a planted violation. |
-| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | Standard checks: files parse, lint is clean (`ruff`), and no secret or home-directory path is committed (`gitleaks`). |
+| `.pre-commit-config.yaml`, `.gitleaks.toml`, `ruff.toml` | SHA-pinned commit checks: syntax/AST, Ruff (`E9/F/B/S`), secret detection (`gitleaks`), and [`ai-sec-gate`](https://github.com/rctruta/ai-sec-gate). |
 | `.githooks/` | `pre-commit` runs the checks above; `pre-push` refuses a dirty tree or a failing test suite. Activated via `git config core.hooksPath .githooks`. |
-| `.github/workflows/test.yaml` | Runs the deterministic test suite on pushes and pull requests to `main`. |
-| `AGENTS.md` | Documents these rules and publishing boundaries for coding agents working in the repository. |
+| `.github/workflows/` | Runs the deterministic test suite, Level-4 `ai-sec-gate` + wheel hygiene, and CodeQL on pushes and pull requests to `main`. |
+| `AGENTS.md` | Documents repository guardrails and boundaries for coding agents. |
 
 ## License
 
