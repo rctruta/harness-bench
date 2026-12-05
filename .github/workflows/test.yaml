@@ -1,14 +1,6 @@
 name: harness-bench CI
 
-# The job name below becomes the status-check context that branch protection
-# requires. Renaming the job silently stops the required check from ever
-# arriving, which blocks every merge -- so the name and the protection rule
-# are one decision, not two.
-
 on:
-  # Manual trigger, so the check can be proven green BEFORE branch
-  # protection requires it. Requiring a context that has never run is how a
-  # protection rule blocks every merge on day one.
   workflow_dispatch:
   schedule:
     - cron: "0 7 * * 1"  # Weekly Monday 07:00 UTC CVE & posture refresh
@@ -27,78 +19,32 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-
       - name: Set up uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           enable-cache: true
-
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-
       - name: Install dependencies (pyproject.toml + uv.lock)
         run: uv sync --frozen --python 3.12 --extra dev --extra mcp
-
-      - name: SAST Security Lint (Ruff)
-        run: uvx ruff check .
-
-      - name: Security Gate & Dependency Audit (ai-sec-gate L4)
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config core.hooksPath .githooks
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4
-
       - name: Run the test suite
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: |
           # Collected via pyproject.toml testpaths, matching .githooks/pre-push.
-          # --run-paid is deliberately absent. Tests marked `paid` make real
-          # billable model calls against three providers; CI must never
-          # spend money, and the default skips them.
+          # --run-paid is deliberately absent (paid tests call live model providers).
           .venv/bin/pytest -q --no-header
 
-  publish-badge:
-    needs: [test]
+  security:  # central reusable gates + auto-detected CodeQL (actions, python, js/ts)
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-security.yml@d9267dc5bccc3253f3111bd4f9e6b49074454816
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      with-deps-audit: true
+
+  publish-badge:  # isolated main-only live versioned badge publisher
+    needs: [test, security]
     if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    uses: rctruta/ai-agent-utils/.github/workflows/reusable-publish-badge.yml@d9267dc5bccc3253f3111bd4f9e6b49074454816
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-      - name: Cache pre-commit environments
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ runner.os }}-py3.12-${{ hashFiles('.pre-commit-config.yaml') }}
-      - name: Compute and publish live security posture badge to badges branch
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config core.hooksPath .githooks
-          command -v pre-commit >/dev/null 2>&1 || uv tool install pre-commit
-          uvx ai-sec-gate check . --prove --with-deps-audit --min-level 4 --badge /tmp/sec-posture.json || true
-          [ -f /tmp/sec-posture.json ] || exit 0
-          REMOTE_URL="$(git config --get remote.origin.url)"
-          AUTH_HEADER="$(git config --get http.https://github.com/.extraheader || true)"
-          BADGE_TMP="$(mktemp -d)"
-          git -C "$BADGE_TMP" init -q -b badges
-          git -C "$BADGE_TMP" config user.name "github-actions[bot]"
-          git -C "$BADGE_TMP" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          [ -n "$AUTH_HEADER" ] && git -C "$BADGE_TMP" config http.https://github.com/.extraheader "$AUTH_HEADER"
-          if git -C "$BADGE_TMP" fetch -q --depth 1 "$REMOTE_URL" badges 2>/dev/null; then
-            git -C "$BADGE_TMP" checkout -q -B badges FETCH_HEAD
-          fi
-          cp /tmp/sec-posture.json "$BADGE_TMP/sec-posture.json"
-          git -C "$BADGE_TMP" add sec-posture.json
-          if ! git -C "$BADGE_TMP" diff --cached --quiet; then
-            git -C "$BADGE_TMP" commit -q -m "chore: update live security posture badge"
-            git -C "$BADGE_TMP" push "$REMOTE_URL" badges:refs/heads/badges
-          fi
-          rm -rf "$BADGE_TMP"
