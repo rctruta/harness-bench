@@ -141,3 +141,7 @@ This repository's hooks and CI checks were scaffolded with [ai-agent-utils](http
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
+
+---
+
+<sub>Workspace bootstrapped and hardened with <a href="https://github.com/rctruta/ai-agent-utils"><code>ai-agent-utils</code></a> (<a href="https://pypi.org/project/ai-agent-utils/">PyPI</a>).</sub>
