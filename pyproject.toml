@@ -16,7 +16,6 @@ dependencies = [
     "pydantic",
     "fastapi",
     "uvicorn",
-    "orjson",
     "modal>=1.5.3",
 ]
 
