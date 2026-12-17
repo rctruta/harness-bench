@@ -8,8 +8,9 @@
 APIs, harness-bench measures what that deployment will actually cost and where
 it will actually fail: token cost per architecture, which guidance layers pay
 for themselves, which model tier suffices, what states and gates the harness is
-missing. It reads a tool surface, infers a taxonomy, probes with contract-driven
-studies, traces everything, grades what can be graded, and reports.
+missing. It loads an adapter surface (MCP, skills, or target API), probes with
+contract-driven studies, traces everything, grades what can be graded, and
+reports.
 
 Everyone ships SKILLS and MCP servers; nobody measures them. This is the
 instrument.
@@ -17,7 +18,6 @@ instrument.
 **Provenance.** Generalized from a working, verified implementation:
 `sql-benchmarks-dagster` (sqlbenchdag), where this exact loop ran end-to-end —
 16 content-addressed studies, 7 models, 110+ graded runs, findings 1–21.
-Reference implementations are cited per component below.
 
 ## Measured priors (design constraints, not opinions)
 
@@ -38,44 +38,35 @@ Reference implementations are cited per component below.
 7. Replication discipline: n≥3 only when estimating distributions; n=1 for
    gate verification.
 
-## Architecture (component → sqlbenchdag reference)
+## Implemented Architecture
 
-| Component | Job | Reference implementation |
-|---|---|---|
-| `surface.py` | Read the target: MCP `tools/list` (stdio/HTTP) or OpenAPI → normalized tool inventory (name, description, params schema) | new; schema shape mirrors `sql_benchmarks/agent_tools.py::TOOLS` |
-| `taxonomy.py` | Infer categories over the inventory (LLM-assisted draft → human-approved, frozen YAML). Progressive disclosure needs a vocabulary | `sql_benchmarks/experiments/taxonomy.yaml`, `api/data/taxonomy.py` |
-| `contracts.py` | Content-addressed study contracts: goals × models × cells(flags) × reps; study_id = sha256(bytes)[:8] | `scripts/run_study.py::load_contract` |
-| `runner.py` | Drivers: monolith loop + specialist state machine (librarian → builder → poll/act → analyzer), per-run isolation, hardening (raw-text tool-call recovery, repeated-failing-call breaker, tool preconditions) | `sql_benchmarks/agent_specialist.py`, `agent_orchestrator.py`, `scripts/autonomous_agent.py` |
-| `trace.py` | Per-turn JSONL: run_start, model_response(+usage), tool_call/result, nudge, delegate, run_end, prompt_provenance (sha256 per prompt component + ablation flags) | `sql_benchmarks/agent_trace.py` (post PR #159 — study-dir grouping, no env mutation) |
-| `markers.py` | Generic behavioral markers from traces: first tool, narrowing-tool use, error loops, recovery events, gate refusals, tokens/turns per stage | `scripts/tools/analyze_agent_traces.py` |
-| `oracles.py` | Pluggable answer-grading. Interface: `ground_truth(target, run) -> derivable facts`; verdicts PASS/PARTIAL/FAIL, flag-don't-convict. THE HARD PART in the general case — ship with: exact-value oracle (APIs with queryable truth), schema-conformance oracle, and human-spot-check protocol for the rest | `scripts/tools/grade_analyses.py` |
-| `states.py` (v2) | Mine traces for missing-state signatures: uniform cross-model failure, thrash-to-honest-failure (needs refusal), poll timeouts on legit work (needs suspend/resume), knowledge re-derivation (needs librarian) | decisions_log entries 2026-07-05/06 document each discovery pattern |
-| `report.py` | The deliverable: cost table per (model × architecture × guidance), marker table, grade distribution, discovered-gaps list with proposed gates | methodology-doc tables (findings 1–21) |
+| Component | Job |
+|---|---|
+| `harnessbench/adapters/` | Pluggable `TargetAdapter` surfaces: generic MCP (`mcp:stdio:...`, `mcp:http:...`), skill wrappers (`skill:<target>`), `sbd`, and `bauplan` (real, mock, and MCP mirror), loaded dynamically via `registry.py` |
+| `harnessbench/contracts.py` | Content-addressed YAML study contracts: goals × models × cells × reps; `study_id = sha256(bytes)[:8]` with `expect_mode` pre-flight validation |
+| `harnessbench/runner/` | Agent drivers (`monolith.py`, `specialist.py`, `orchestrator.py`, `bauplan_orchestrator.py`) with per-run isolation and `hooks.py` mechanical preconditions |
+| `harnessbench/trace.py`, `trace_utils.py` | Per-turn JSONL traces (`run_start`, `model_response` + usage/served-model capture, `tool_call`/`result`, `nudge`, `delegate`, `run_end`, prompt SHA-256 provenance) |
+| `harnessbench/markers.py`, `states.py` | Trace-derived behavioral markers (first tool, error loops, gate refusals, tokens/turns) and missing-state signatures |
+| `harnessbench/graders/` | Deterministic answer grading (`base.py` + target ground-truth graders, PASS/PARTIAL/FAIL invariants) |
+| `harnessbench/report.py`, `metrics.py` | Reproducible Markdown study reports (refuses to silently render mock traces via `MockTraceError` unless `--allow-mock` is explicit) and derived project metrics (`harness-bench metrics`) |
+| `harnessbench/cli.py`, `api.py` | CLI (`check`, `run`, `grade`, `report`, `metrics`) and programmatic Python API |
 
-## MVP phases (each independently shippable, each with acceptance criteria)
+## CLI Usage
 
-**Phase 0 — read + probe (the MVP).**
-Point at one MCP server. Read tools. Draft taxonomy (LLM) → freeze to YAML.
-Run one contract: 2 models × monolith × 3 goals, n=1. Emit traces + cost
-report. NO grading, NO specialists.
-*Accept:* report reproduces from traces alone; a second run of the same
-contract yields the same study_id and comparable costs.
+```bash
+# Pre-flight check API keys, adapter health, and contract expect_mode
+uv run python -m harnessbench.cli check contracts/head_to_head_study.yaml --target sbd
 
-**Phase 1 — architecture A/B.**
-Add the specialist driver (port the state machine). Same contract, both
-drivers. Report shows the architecture delta per model.
-*Accept:* the sqlbenchdag result shape (decomposition compresses cost/variance)
-is reproducible on a second, unrelated tool surface.
+# Dry-run or execute a study matrix (auto-grades traces unless --no-grade)
+uv run python -m harnessbench.cli run contracts/head_to_head_study.yaml --target sbd --dry-run
 
-**Phase 2 — gates + discovered states.**
-Hardening ports (recovery, breaker, preconditions) + suspend/resume + refusal.
-*Accept:* an impossible goal produces a structured refusal, not thrash; a
-slow tool produces suspended, not failure.
+# Grade a completed study directory and generate a report (refuses mock traces by default)
+uv run python -m harnessbench.cli grade runs/<study_dir> --target sbd
+uv run python -m harnessbench.cli report runs/<study_dir> --target sbd
 
-**Phase 3 — grading + state inference.**
-Oracle interface + at least one real oracle for the chosen target; states.py
-mining with the four signatures.
-*Accept:* 0 false FAILs on a hand-audited sample (verify the verifier).
+# Print derived project metrics (machine-readable)
+uv run python -m harnessbench.cli metrics
+```
 
 ## Cost model (from measured data)
 

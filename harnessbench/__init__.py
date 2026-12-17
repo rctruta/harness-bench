@@ -1,7 +1,5 @@
-"""harness-bench: pre-deployment measurement for MCP/tool agents.
+"""harness-bench: pre-deployment measurement for MCP, skill, and tool agents.
 
-Pipeline: surface -> taxonomy -> contracts -> runner(+trace) -> markers
--> oracles -> report; states.py mines traces for missing-state signatures.
-Each module's docstring is its build contract; README.md maps each to a
-working reference implementation in sql-benchmarks-dagster.
+Pipeline: adapters (mcp / skill / sbd / bauplan) -> contracts -> runner (+trace, hooks)
+-> markers & states -> graders -> report & derived metrics.
 """
